@@ -2,13 +2,14 @@ import { isolateHistory } from "@codemirror/commands";
 import { indentUnit } from "@codemirror/language";
 import { Annotation, Prec, Transaction, type Text } from "@codemirror/state";
 import { EditorView, keymap, ViewPlugin, type ViewUpdate } from "@codemirror/view";
-import { editorInfoField, editorLivePreviewField, Menu, Notice, Plugin, setIcon, TFile } from "obsidian";
+import { editorInfoField, editorLivePreviewField, MarkdownView, Menu, Notice, Plugin, setIcon, TFile } from "obsidian";
 import { canvasTextEditor, isCanvasTextEditor, type CanvasTextEditor } from "./canvas-text-editor";
 import { CropModal } from "./crop-modal";
 import { alignFigureIndent, canRevealImage, canWrapImage, captionCursor, changeCrop, createCaptionRow, insertAfterFigure, wrapImage, type FigureChange } from "./figure-change";
 import { cropSupported, displayCrop, preserveWidthForResizeCommit } from "./figure-display";
 import { figureContext, figureExtension } from "./figure-extension";
 import { imageMovesWithChange, moveFigure, type FigureMove, type MoveDirection } from "./figure-move";
+import { captionPaste } from "./figure-paste";
 import { figureSourceSpan, repairFigure } from "./figure-repair";
 import { figureIndex, type Figure, type Span } from "./figure-source";
 import { adjacentActionPosition, imageActionCompanion, imageActionGap, imageActionPosition, type ActionPosition } from "./image-action-placement";
@@ -589,7 +590,13 @@ export default class ImageEditorPlugin extends Plugin {
       key: "Enter",
       run: view => view.plugin(controller)?.insertAfterRenderedFigure() ?? false
     }]));
-    this.registerEditorExtension([figureExtension, nativeCaptionRows, controller, figureKeys]);
+    const noteCaptionPaste = captionPaste(state => {
+      if (state.field(editorLivePreviewField, false) !== true) return false;
+      const info = state.field(editorInfoField, false);
+      return info instanceof MarkdownView && !!info.file &&
+        this.app.workspace.getLeavesOfType("markdown").some(leaf => leaf.view === info);
+    }, () => new Notice("这段内容无法直接粘贴到图注，请检查其中的图块标记或缩进。"));
+    this.registerEditorExtension([figureExtension, nativeCaptionRows, controller, figureKeys, noteCaptionPaste]);
   }
 
   onunload(): void {
